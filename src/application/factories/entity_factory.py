@@ -58,6 +58,15 @@ class EntityFactory:
         return normalized.title() if normalized else None
 
     @staticmethod
+    def _qualification_category(institution: str | None) -> str:
+        """
+        O legado guarda formação e cursos na mesma tabela (Qualificacoes). No sistema novo a
+        seção de qualificações é exclusiva de cursos Senac; o que o egresso cadastrou de outras
+        instituições (Ensino Médio, graduação, cursos livres) vai para Formação acadêmica.
+        """
+        return "QUALIFICACAO" if institution and "senac" in institution.lower() else "FORMACAO"
+
+    @staticmethod
     def _normalize_log_action(value: str | None) -> str:
         """Mapeia verbos e descrições legadas para o enum TypeAction do backend."""
         text = (value or "").strip().upper()
@@ -460,13 +469,16 @@ class EntityFactory:
             user_id=user_id,
             titulo=course,
             curso=course,
-            instituicao=cls._to_pascal_case(dto.instituicao)[:100] if dto.instituicao and dto.instituicao.strip() else "Senac Sergipe",
+            # Nunca inventar "Senac": o backend usa instituições com "senac" no prazo de acesso de
+            # 2 anos e reserva esses cursos à sincronização com o SIG.
+            instituicao=cls._to_pascal_case(dto.instituicao)[:100] if dto.instituicao and dto.instituicao.strip() else "Não Informada",
             descricao=dto.descricao,
             data_inicio=dto.data_inicio,
             data_fim=dto.data_fim,
             em_andamento=bool(dto.atual or False),
             criado_em=dto.data_criacao or now,
             atualizado_em=dto.data_atualizacao or now,
+            categoria=cls._qualification_category(dto.instituicao),
         )
 
     @classmethod

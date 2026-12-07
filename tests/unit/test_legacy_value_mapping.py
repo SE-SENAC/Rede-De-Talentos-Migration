@@ -170,3 +170,34 @@ def test_job_description_keeps_up_to_1000_chars():
     assert job.description == long_description
     longer = EntityFactory.create_job_from_legacy(_vaga(descricao="b" * 1200), _mapper_with_company())
     assert len(longer.description) == 1000
+
+
+def test_qualification_without_institution_is_not_senac():
+    mapper = InMemoryIdMapper()
+    mapper.set_mapping("student_to_user", 3, UUIDFactory.create_deterministic("user", 30))
+    dto = LegacyQualificationDTO(
+        id=1, aluno_id=3, curso="Excel Avançado", instituicao="  ", data_inicio=None,
+        data_fim=datetime(2025, 1, 1), atual=False, descricao=None, data_criacao=None, data_atualizacao=None,
+    )
+    qualification = EntityFactory.create_qualification_from_legacy(dto, mapper)
+    assert "senac" not in qualification.instituicao.lower()
+    assert qualification.categoria == "FORMACAO"
+
+
+@pytest.mark.parametrize("institution, expected", [
+    ("Senac", "QUALIFICACAO"),
+    ("Senac Sergipe", "QUALIFICACAO"),
+    ("SENAC - SE", "QUALIFICACAO"),
+    ("Senac (Serviço Nacional de Aprendizagem Comercial)", "QUALIFICACAO"),
+    ("Universidade Federal de Sergipe", "FORMACAO"),
+    ("SENAI", "FORMACAO"),
+    ("Fundação Bradesco", "FORMACAO"),
+])
+def test_qualification_category_by_institution(institution, expected):
+    mapper = InMemoryIdMapper()
+    mapper.set_mapping("student_to_user", 3, UUIDFactory.create_deterministic("user", 30))
+    dto = LegacyQualificationDTO(
+        id=2, aluno_id=3, curso="Ensino Médio Completo", instituicao=institution, data_inicio=None,
+        data_fim=None, atual=False, descricao=None, data_criacao=None, data_atualizacao=None,
+    )
+    assert EntityFactory.create_qualification_from_legacy(dto, mapper).categoria == expected
