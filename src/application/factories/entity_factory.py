@@ -58,6 +58,17 @@ class EntityFactory:
         return normalized.title() if normalized else None
 
     @staticmethod
+    def _name_from_login(login: str | None) -> str | None:
+        """
+        Admin.Login no legado é 'nome.sobrenome' (parte local do e-mail). Converte para
+        'Nome Sobrenome'; aceita também o e-mail inteiro e separadores '_' e '-'.
+        """
+        if not login or not login.strip():
+            return None
+        local_part = login.strip().split("@", 1)[0]
+        return EntityFactory._to_pascal_case(re.sub(r"[._\-]+", " ", local_part))
+
+    @staticmethod
     def _qualification_category(institution: str | None) -> str:
         """
         O legado guarda formação e cursos na mesma tabela (Qualificacoes). No sistema novo a
@@ -159,7 +170,7 @@ class EntityFactory:
         created_at = dto.data_criacao or now
         updated_at = dto.data_atualizacao or created_at
 
-        name = dto.login.strip() if dto.login else "Administrador"
+        name = EntityFactory._name_from_login(dto.login) or "Administrador"
 
         return UserEntity(
             id=user_id,

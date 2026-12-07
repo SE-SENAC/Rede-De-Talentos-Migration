@@ -227,3 +227,16 @@ def test_qualification_category_by_institution(institution, expected):
         data_fim=None, atual=False, descricao=None, data_criacao=None, data_atualizacao=None,
     )
     assert EntityFactory.create_qualification_from_legacy(dto, mapper).categoria == expected
+
+
+@pytest.mark.parametrize("login, expected", [
+    ("maria.santos", "Maria Santos"),
+    ("joao.da.silva", "Joao Da Silva"),
+    ("ana_paula-souza", "Ana Paula Souza"),
+    ("carlos.lima@se.senac.br", "Carlos Lima"),
+    ("  ", "Administrador"),
+])
+def test_admin_name_from_login(login, expected):
+    from src.application.dtos.legacy_dtos import LegacyAdminDTO
+    dto = LegacyAdminDTO(id=1, login=login, senha="x", email="adm@se.senac.br", tipo_admin="admin")
+    assert EntityFactory.create_user_from_admin(dto, InMemoryIdMapper()).name == expected
