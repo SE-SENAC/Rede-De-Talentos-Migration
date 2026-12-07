@@ -9,6 +9,7 @@ import pytest
 from src.application.dtos.legacy_dtos import LegacyCompanyDTO, LegacyStudentDTO, LegacyVagaDTO, LegacyQualificationDTO
 from src.application.factories.entity_factory import EntityFactory
 from src.application.factories.uuid_factory import UUIDFactory
+from src.domain.enums.application_enums import ApplicationStatus
 from src.domain.enums.approval_status import ApprovalStatus
 from src.domain.enums.job_enums import JobEducation, JobStatus
 from src.domain.enums.student_enums import StudentEducation, StudentTypePCD
@@ -22,6 +23,18 @@ from src.infrastructure.id_mapping.in_memory_id_mapper import InMemoryIdMapper
 ])
 def test_parse_legacy_bool(value, expected):
     assert parse_legacy_bool(value) is expected
+
+
+@pytest.mark.parametrize("legacy, expected", [
+    ("inscrito", ApplicationStatus.APPLIED),
+    ("aprovado_para_entrevista", ApplicationStatus.INTERVIEW),
+    ("contratado", ApplicationStatus.HIRED),
+    ("reprovado", ApplicationStatus.REJECTED),
+    ("desistente", ApplicationStatus.WITHDRAWN),
+    (None, ApplicationStatus.APPLIED),
+])
+def test_application_status_from_legacy(legacy, expected):
+    assert ApplicationStatus.from_legacy(legacy) == expected
 
 
 @pytest.mark.parametrize("legacy, expected", [
