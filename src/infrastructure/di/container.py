@@ -3,6 +3,8 @@ from src.infrastructure.database.source_sql_server_repository import SourceSqlSe
 from src.infrastructure.database.target_sql_server_repository import TargetSqlServerRepository
 from src.infrastructure.id_mapping.in_memory_id_mapper import InMemoryIdMapper
 from src.infrastructure.logging.console_reporter import ConsoleMigrationReporter
+from src.infrastructure.scheduler.redis_job_closing_warning_marker import RedisJobClosingWarningMarker
+from src.domain.ports.outbound.job_closing_warning_marker_port import JobClosingWarningMarkerPort
 
 from src.application.use_cases.migrate_users_use_case import MigrateUsersUseCase
 from src.application.use_cases.migrate_companies_use_case import MigrateCompaniesUseCase
@@ -36,6 +38,9 @@ class Container:
         self.id_mapper: IdMappingPort = InMemoryIdMapper()
         self.source_db: SourceDatabasePort = SourceSqlServerRepository(self.settings.source_db)
         self.target_db: TargetDatabasePort = TargetSqlServerRepository(self.settings.target_db)
+        self.closing_warning_marker: JobClosingWarningMarkerPort = RedisJobClosingWarningMarker(
+            self.settings.target_redis
+        )
 
         # Inbound Use Cases
         self.migrate_users_use_case = MigrateUsersUseCase(
@@ -69,6 +74,7 @@ class Container:
             id_mapper=self.id_mapper,
             reporter=self.reporter,
             batch_size=self.settings.batch_size,
+            closing_warning_marker=self.closing_warning_marker,
         )
 
         self.migrate_curriculum_use_case = MigrateCurriculumUseCase(
