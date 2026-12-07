@@ -1,4 +1,4 @@
-   from datetime import datetime
+from datetime import datetime
 import re
 from typing import Tuple, Dict, Any
 from uuid import UUID
@@ -41,15 +41,46 @@ from src.domain.value_objects.cpf import CPF
 from src.domain.value_objects.cnpj import CNPJ
 from src.domain.value_objects.email import Email
 from src.domain.value_objects.phone_number import PhoneNumber
+from src.domain.legacy_parsing import parse_legacy_bool
+
+# Limite da descrição da vaga: o backend vai aumentar job.description para 1000
+# (o legado limita Vaga.Descricao a 1000 caracteres). Corta por caracteres, não por bytes
+# UTF-8: com a collation padrão (Latin1) o VARCHAR guarda 1 byte por caractere acentuado.
+JOB_DESCRIPTION_MAX_CHARS = 1000
 
 
 class EntityFactory:
+    """
+    Fábrica responsável por orquestrar a conversão entre DTOs legados
+    e as Entidades puras do Domínio, aplicando higienização, defaults
+    e regras de transição de schema (ex: eliminação de Recruiter).
+    """
 
     @staticmethod
     def _to_pascal_case(value: str | None) -> str | None:
         """Standardize display names with an uppercase initial for each word."""
         normalized = " ".join(value.split()) if value else ""
         return normalized.title() if normalized else None
+
+    @staticmethod
+    def _name_from_login(login: str | None) -> str | None:
+        """
+        Admin.Login no legado é 'nome.sobrenome' (parte local do e-mail). Converte para
+        'Nome Sobrenome'; aceita também o e-mail inteiro e separadores '_' e '-'.
+        """
+        if not login or not login.strip():
+            return None
+        local_part = login.strip().split("@", 1)[0]
+        return EntityFactory._to_pascal_case(re.sub(r"[._\-]+", " ", local_part))
+
+    @staticmethod
+    def _qualification_category(institution: str | None) -> str:
+        """
+        O legado guarda formação e cursos na mesma tabela (Qualificacoes). No sistema novo a
+        seção de qualificações é exclusiva de cursos Senac; o que o egresso cadastrou de outras
+        instituições (Ensino Médio, graduação, cursos livres) vai para Formação acadêmica.
+        """
+        return "QUALIFICACAO" if institution and "senac" in institution.lower() else "FORMACAO"
 
     @staticmethod
     def _normalize_log_action(value: str | None) -> str:
@@ -83,24 +114,9 @@ class EntityFactory:
     def _parse_bool(value: Any, default: bool = False) -> bool:
         """
         Converte com seguranca valores legados (bool, int, str como 'SIM'/'NAO', '1'/'0', 'true'/'false') para booleano puro.
+        Delega a parse_legacy_bool para haver uma única regra de leitura de flags do legado.
         """
-        if value is None:
-            return default
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, (int, float)):
-            return bool(value)
-        text = str(value).strip().upper()
-        if text in {"SIM", "S", "1", "TRUE", "T", "YES", "Y"}:
-            return True
-        if text in {"NAO", "NÃO", "N", "0", "FALSE", "F", "NO"}:
-            return False
-        return default
-    """
-    Fábrica responsável por orquestrar a conversão entre DTOs legados
-    e as Entidades puras do Domínio, aplicando higienização, defaults
-    e regras de transição de schema (ex: eliminação de Recruiter).
-    """
+        return bool(parse_legacy_bool(value, default=default))
 
     @staticmethod
     def _truncate_to_bytes(text: str | None, max_bytes: int) -> str | None:
@@ -162,7 +178,7 @@ class EntityFactory:
         created_at = dto.data_criacao or now
         updated_at = dto.data_atualizacao or created_at
 
-        name = dto.login.strip() if dto.login else "Administrador"
+        name = EntityFactory._name_from_login(dto.login) or "Administrador"
 
         return UserEntity(
             id=user_id,
@@ -211,7 +227,14 @@ class EntityFactory:
 
         # 2. Contact
         contact_id = UUIDFactory.create_deterministic("contact", dto.id)
-        contact_email = dto.email_contato or f"contato_{company_id}@empresa.local"
+        # Sem e-mail de contato no legado: usa o e-mail de login da empresa (registrado na etapa
+        # de usuários) em vez de um endereço fictício que apareceria publicamente.
+        owner_email = id_mapper.get_mapping("user_email", dto.usuario_id)
+        contact_email = (
+            (dto.email_contato.strip() if dto.email_contato and dto.email_contato.strip() else None)
+            or owner_email
+            or f"contato_{company_id}@empresa.local"
+        )
         contact = ContactEntity(
             id=contact_id,
             email=Email.create(contact_email),
@@ -276,17 +299,24 @@ class EntityFactory:
         now = datetime.now()
         siga_id = dto.aluno_id_sig or f"SIG-{student_id.hex[:8].upper()}"
 
+        # Students.PCD é texto ("SIM"/"NÃO"); PCD sem tipo informado vira OTHER, para não
+        # gravar a combinação incoerente pcd=1 com type_pcd=NON.
+        is_pcd = cls._parse_bool(dto.pcd, default=False)
+        type_pcd = StudentTypePCD.from_legacy(dto.tipo_pcd) if is_pcd else StudentTypePCD.NON
+        if is_pcd and type_pcd == StudentTypePCD.NON:
+            type_pcd = StudentTypePCD.OTHER
+
         student = StudentEntity(
             id=student_id,
             user_id=user_id,
             cpf=CPF.create(dto.cpf),
-            pcd=cls._parse_bool(dto.pcd, default=False),
+            pcd=is_pcd,
             student_id_siga=str(siga_id)[:50],
             created_at=dto.data_criacao or now,
             updated_at=dto.data_atualizacao or now,
             contact_id=None,
             avatar_url=avatar_url or None,
-            type_pcd=StudentTypePCD.from_legacy(dto.tipo_pcd) if cls._parse_bool(dto.pcd, default=False) else StudentTypePCD.NON,
+            type_pcd=type_pcd,
             education=StudentEducation.from_legacy(dto.escolaridade),
             linkedin_url=dto.linkedin_url[:255] if dto.linkedin_url else None,
             portfolio=dto.portfolio[:255] if dto.portfolio else None,
@@ -359,14 +389,14 @@ class EntityFactory:
                 raw_title = raw_title.ljust(4, ".")
         title = cls._truncate_to_bytes(raw_title, 255)
 
-        # Description normalization: >= 10 chars, <= 500 bytes
+        # Description normalization: >= 10 chars, <= JOB_DESCRIPTION_MAX_CHARS
         raw_desc = (dto.descricao or "").strip()
         if len(raw_desc) < 10:
             if raw_desc:
                 raw_desc = f"Nesta vaga vai ser realizado atividades de: {raw_desc}".strip()
             else:
                 raw_desc = f"Nesta vaga vai ser realizado atividades de: {raw_title}".strip()
-        description = cls._truncate_to_bytes(raw_desc, 500)
+        description = raw_desc[:JOB_DESCRIPTION_MAX_CHARS]
 
         return JobEntity(
             id=job_id,
@@ -465,13 +495,16 @@ class EntityFactory:
             user_id=user_id,
             titulo=course,
             curso=course,
-            instituicao=cls._to_pascal_case(dto.instituicao)[:100] if dto.instituicao and dto.instituicao.strip() else "Senac Sergipe",
+            # Nunca inventar "Senac": o backend usa instituições com "senac" no prazo de acesso de
+            # 2 anos e reserva esses cursos à sincronização com o SIG.
+            instituicao=cls._to_pascal_case(dto.instituicao)[:100] if dto.instituicao and dto.instituicao.strip() else "Não Informada",
             descricao=dto.descricao,
             data_inicio=dto.data_inicio,
             data_fim=dto.data_fim,
             em_andamento=cls._parse_bool(dto.atual, default=False),
             criado_em=dto.data_criacao or now,
             atualizado_em=dto.data_atualizacao or now,
+            categoria=cls._qualification_category(dto.instituicao),
         )
 
     @classmethod
@@ -516,9 +549,12 @@ class EntityFactory:
             user_id=user_id,
             title=dto.titulo[:100] if dto.titulo else "Notificação do Sistema",
             content=dto.conteudo[:500] if dto.conteudo else "Sem conteúdo adicional",
-            is_read=cls._parse_bool(dto.is_read, default=False),
+            # O legado nunca marcava notificação como lida (100% isRead = false). Migradas como
+            # lidas, igual ao "marcar todas como lidas" do backend (is_read = 1, status READ),
+            # para não encher o sino de histórico antigo. FAILED mantém o status original.
+            is_read=True,
             type=dto.tipo[:50] if dto.tipo else "GENERAL",
-            status=dto.status[:50] if dto.status else "DELIVERED",
+            status="FAILED" if (dto.status or "").strip().upper() == "FAILED" else "READ",
             created_at=dto.data_criacao or now,
             updated_at=dto.updated_at or now,
         )

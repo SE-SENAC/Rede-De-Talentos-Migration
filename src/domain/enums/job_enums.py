@@ -1,5 +1,7 @@
 from enum import Enum
-import unicodedata
+
+from src.domain.enums.education_parser import parse_legacy_education
+from src.domain.legacy_parsing import normalize_legacy_code
 
 
 class JobWorkMode(str, Enum):
@@ -51,29 +53,42 @@ class JobStatus(str, Enum):
     FILLED = "FILLED"
     CLOSED = "CLOSED"
     CANCELLED = "CANCELLED"
+    REPROVED = "REPROVED"
 
     @classmethod
     def from_legacy(cls, status: any) -> "JobStatus":
-        if not status:
+        """
+        Legado: aprovada | finalizada | reprovada. Status vazio é tratado como aberto
+        (comportamento histórico); status desconhecido vai para análise, para nunca
+        publicar por engano uma vaga cujo status não foi reconhecido.
+        """
+        if status is None or not str(status).strip():
             return cls.OPEN
-        cleaned = unicodedata.normalize("NFKD", str(status).strip())
-        cleaned = "".join(char for char in cleaned if not unicodedata.combining(char))
-        cleaned = "_".join(cleaned.upper().replace("-", "_").split())
-        if cleaned in ("ABERTA", "ABERTO", "OPEN", "ATIVA", "ATIVO", "APROVADA", "APROVADO", "APPROVED", "1"):
-            return cls.OPEN
-        if cleaned in ("ENCERRADA", "ENCERRADO", "FECHADA", "FECHADO", "FINALIZADA", "FINALIZADO", "CLOSED", "0"):
-            return cls.CLOSED
-        if cleaned in ("PREENCHIDA", "FILLED"):
-            return cls.FILLED
-        if cleaned in ("CANCELADA", "CANCELADO", "CANCELLED"):
-            return cls.CANCELLED
-        if cleaned in (
-            "ANALISE", "EM_ANALISE", "UNDER_REVIEW", "IN_REVIEW", "PENDING",
-            "PENDENTE", "PENDING_APPROVAL", "PENDING_REVIEW", "PENDENTE_APROVACAO",
-            "AGUARDANDO_APROVACAO", "EM_ANALISE_APROVACAO",
-        ):
-            return cls.UNDER_REVIEW
-        return cls.OPEN
+        return _JOB_STATUS_LEGACY_MAP.get(normalize_legacy_code(status), cls.UNDER_REVIEW)
+
+
+_JOB_STATUS_LEGACY_MAP = {
+    **dict.fromkeys(
+        ("ABERTA", "ABERTO", "OPEN", "ATIVA", "ATIVO", "APROVADA", "APROVADO", "APPROVED", "PUBLICADA", "1"),
+        JobStatus.OPEN,
+    ),
+    **dict.fromkeys(
+        ("ENCERRADA", "ENCERRADO", "FECHADA", "FECHADO", "FINALIZADA", "FINALIZADO", "EXPIRADA", "EXPIRADO",
+         "VENCIDA", "VENCIDO", "CLOSED", "0"),
+        JobStatus.CLOSED,
+    ),
+    **dict.fromkeys(("PREENCHIDA", "PREENCHIDO", "FILLED"), JobStatus.FILLED),
+    **dict.fromkeys(("CANCELADA", "CANCELADO", "CANCELLED"), JobStatus.CANCELLED),
+    **dict.fromkeys(
+        ("REPROVADA", "REPROVADO", "REJEITADA", "REJEITADO", "RECUSADA", "RECUSADO", "REPROVED", "REJECTED"),
+        JobStatus.REPROVED,
+    ),
+    **dict.fromkeys(
+        ("ANALISE", "EM_ANALISE", "UNDER_REVIEW", "IN_REVIEW", "PENDING", "PENDENTE", "PENDING_APPROVAL",
+         "PENDING_REVIEW", "PENDENTE_APROVACAO", "AGUARDANDO_APROVACAO", "EM_ANALISE_APROVACAO"),
+        JobStatus.UNDER_REVIEW,
+    ),
+}
 
 
 class JobEducation(str, Enum):
@@ -107,46 +122,4 @@ class JobEducation(str, Enum):
 
     @classmethod
     def from_legacy(cls, education: any) -> "JobEducation":
-        if not education:
-            return cls.NAO_INFORMADO
-        cleaned = str(education).strip().upper().replace(" ", "_")
-        mapping = {
-            "FUNDAMENTAL_INCOMPLETO": cls.FUNDAMENTAL_INCOMPLETO,
-            "FUNDAMENTAL_COMPLETO": cls.FUNDAMENTAL_COMPLETO,
-            "MEDIO_INCOMPLETO": cls.MEDIO_INCOMPLETO,
-            "MÉDIO_INCOMPLETO": cls.MEDIO_INCOMPLETO,
-            "MEDIO_COMPLETO": cls.MEDIO_COMPLETO,
-            "MÉDIO_COMPLETO": cls.MEDIO_COMPLETO,
-            "TECNICO_INCOMPLETO": cls.TECNICO_INCOMPLETO,
-            "TÉCNICO_INCOMPLETO": cls.TECNICO_INCOMPLETO,
-            "TECNICO_COMPLETO": cls.TECNICO_COMPLETO,
-            "TÉCNICO_COMPLETO": cls.TECNICO_COMPLETO,
-            "SUPERIOR_INCOMPLETO": cls.SUPERIOR_INCOMPLETO,
-            "SUPERIOR_COMPLETO": cls.SUPERIOR_COMPLETO,
-            "POS_GRADUACAO": cls.POS_GRADUACAO,
-            "PÓS_GRADUAÇÃO": cls.POS_GRADUACAO,
-            "MESTRADO": cls.MESTRADO,
-            "DOUTORADO": cls.DOUTORADO,
-            "NAO_INFORMADO": cls.NAO_INFORMADO,
-            "NÃO_INFORMADO": cls.NAO_INFORMADO,
-            "INCOMPLETE_BASIC_EDUCATION": cls.FUNDAMENTAL_INCOMPLETO,
-            "COMPLETE_BASIC_EDUCATION": cls.FUNDAMENTAL_COMPLETO,
-            "INCOMPLETE_HIGH_SCHOOL": cls.MEDIO_INCOMPLETO,
-            "COMPLETE_HIGH_SCHOOL": cls.MEDIO_COMPLETO,
-            "INCOMPLETE_TECHNICAL_EDUCATION": cls.TECNICO_INCOMPLETO,
-            "COMPLETE_TECHNICAL_EDUCATION": cls.TECNICO_COMPLETO,
-            "INCOMPLETE_HIGHER_EDUCATION": cls.SUPERIOR_INCOMPLETO,
-            "COMPLETE_HIGHER_EDUCATION": cls.SUPERIOR_COMPLETO,
-            "POSTGRADUATE_DEGREE": cls.POS_GRADUACAO,
-            "MASTER_DEGREE": cls.MESTRADO,
-            "DOCTORATE_DEGREE": cls.DOUTORADO,
-            "UNKNOWN": cls.NAO_INFORMADO,
-        }
-        for k, v in mapping.items():
-            if k in cleaned:
-                return v
-        try:
-            return cls(cleaned)
-        except ValueError:
-            return cls.NAO_INFORMADO
-
+        return cls(parse_legacy_education(education))

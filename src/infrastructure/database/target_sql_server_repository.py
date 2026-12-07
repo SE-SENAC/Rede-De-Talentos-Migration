@@ -375,13 +375,13 @@ class TargetSqlServerRepository(TargetDatabasePort):
             return 0
         sql = """
         INSERT INTO [dbo].[qualification] (
-            id, user_id, titulo, curso, instituicao, descricao, data_inicio, data_fim,
+            id, user_id, titulo, curso, instituicao, categoria, descricao, data_inicio, data_fim,
             em_andamento, criado_em, atualizado_em
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
         params = [
             (
-                str(q.id), str(q.user_id), q.titulo, q.curso, q.instituicao,
+                str(q.id), str(q.user_id), q.titulo, q.curso, q.instituicao, q.categoria,
                 q.descricao, q.data_inicio, q.data_fim, 1 if q.em_andamento else 0,
                 q.criado_em, q.atualizado_em
             )

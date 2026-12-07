@@ -47,12 +47,36 @@ class DatabaseSettings:
 
 
 @dataclass(frozen=True)
+class RedisSettings:
+    """Redis do backend de destino (usado para marcar avisos de encerramento como já enviados)."""
+    host: str
+    port: int
+    password: str
+    db: int = 0
+    timeout: int = 15
+
+    @classmethod
+    def from_env(cls, prefix: str) -> "RedisSettings | None":
+        host = os.getenv(f"{prefix}_HOST", "").strip()
+        if not host:
+            return None
+        return cls(
+            host=host,
+            port=int(os.getenv(f"{prefix}_PORT", "6379")),
+            password=os.getenv(f"{prefix}_PASSWORD", ""),
+            db=int(os.getenv(f"{prefix}_DB", "0")),
+            timeout=int(os.getenv(f"{prefix}_TIMEOUT", "15")),
+        )
+
+
+@dataclass(frozen=True)
 class MigrationSettings:
     batch_size: int
     omit_recruiters: bool
     deterministic_uuid: bool
     source_db: DatabaseSettings
     target_db: DatabaseSettings
+    target_redis: RedisSettings | None = None
 
     @classmethod
     def load_from_env(cls, environment: str = "dev") -> "MigrationSettings":
@@ -115,4 +139,5 @@ class MigrationSettings:
             deterministic_uuid=os.getenv("MIGRATION_DETERMINISTIC_UUID", "true").lower() in ("true", "1", "yes"),
             source_db=source_db,
             target_db=target_db,
+            target_redis=RedisSettings.from_env("TARGET_PROD_REDIS" if environment == "prod" else "TARGET_REDIS"),
         )

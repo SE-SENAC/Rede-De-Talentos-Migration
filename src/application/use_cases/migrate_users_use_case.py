@@ -106,6 +106,9 @@ class MigrateUsersUseCase(StepMigrationPort):
 
                 seen_emails.add(email_str)
                 users_batch.append(entity)
+                # Usado como e-mail de contato da empresa quando Empresa.EmailContato está vazio.
+                if email_str:
+                    self.id_mapper.set_mapping("user_email", dto.id, email_str)
 
                 if len(users_batch) >= self.batch_size:
                     flush_users_batch()

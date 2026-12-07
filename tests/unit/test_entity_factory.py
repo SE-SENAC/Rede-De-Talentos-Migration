@@ -60,7 +60,7 @@ def test_admin_factory():
         status="ACTIVE",
     )
     admin_entity = EntityFactory.create_user_from_admin(admin_dto, id_mapper)
-    assert admin_entity.name == "admin_ntic"
+    assert admin_entity.name == "Admin Ntic"
     assert admin_entity.role == UserRole.SUPER_ADMIN
     assert admin_entity.is_admin is True
 

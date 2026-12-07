@@ -41,3 +41,5 @@ class QualificationEntity:
     criado_em: datetime
     atualizado_em: datetime
 
+    # Backend: FORMACAO entra como formação acadêmica no PDF do currículo; o padrão é QUALIFICACAO.
+    categoria: str = "QUALIFICACAO"

@@ -130,6 +130,7 @@ class MigrationCLI:
             deterministic_uuid=base_settings.deterministic_uuid,
             source_db=custom_source,
             target_db=custom_target,
+            target_redis=base_settings.target_redis,
         )
 
         container = Container(settings)
