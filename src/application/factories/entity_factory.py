@@ -541,9 +541,12 @@ class EntityFactory:
             user_id=user_id,
             title=dto.titulo[:100] if dto.titulo else "Notificação do Sistema",
             content=dto.conteudo[:500] if dto.conteudo else "Sem conteúdo adicional",
-            is_read=bool(dto.is_read or False),
+            # O legado nunca marcava notificação como lida (100% isRead = false). Migradas como
+            # lidas, igual ao "marcar todas como lidas" do backend (is_read = 1, status READ),
+            # para não encher o sino de histórico antigo. FAILED mantém o status original.
+            is_read=True,
             type=dto.tipo[:50] if dto.tipo else "GENERAL",
-            status=dto.status[:50] if dto.status else "DELIVERED",
+            status="FAILED" if (dto.status or "").strip().upper() == "FAILED" else "READ",
             created_at=dto.data_criacao or now,
             updated_at=dto.updated_at or now,
         )

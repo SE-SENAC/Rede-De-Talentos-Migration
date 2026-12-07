@@ -240,3 +240,21 @@ def test_admin_name_from_login(login, expected):
     from src.application.dtos.legacy_dtos import LegacyAdminDTO
     dto = LegacyAdminDTO(id=1, login=login, senha="x", email="adm@se.senac.br", tipo_admin="admin")
     assert EntityFactory.create_user_from_admin(dto, InMemoryIdMapper()).name == expected
+
+
+@pytest.mark.parametrize("legacy_status, expected_status", [
+    ("SENT", "READ"),
+    ("FAILED", "FAILED"),
+    (None, "READ"),
+])
+def test_notifications_are_migrated_as_read(legacy_status, expected_status):
+    from src.application.dtos.legacy_dtos import LegacyNotificationDTO
+    mapper = InMemoryIdMapper()
+    mapper.set_mapping("user", 8, UUIDFactory.create_deterministic("user", 8))
+    dto = LegacyNotificationDTO(
+        id="n1", usuario_id=8, titulo="Nova Inscrição em Vaga", conteudo="...", tipo="EMAIL",
+        is_read=False, status=legacy_status, data_criacao=None, updated_at=None,
+    )
+    notification = EntityFactory.create_notification_from_legacy(dto, mapper)
+    assert notification.is_read is True
+    assert notification.status == expected_status
