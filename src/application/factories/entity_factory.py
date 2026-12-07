@@ -135,6 +135,12 @@ class EntityFactory:
         return int(digits) if digits else default
 
     @staticmethod
+    def _admin_actived_at(role: UserRole, now: datetime) -> datetime | None:
+        # O legado não guarda data de ativação: para ADMIN/SUPER_ADMIN usamos o momento
+        # da migração, para que actived_at não fique nulo. Demais papéis seguem nulos.
+        return now if role in (UserRole.ADMIN, UserRole.SUPER_ADMIN) else None
+
+    @staticmethod
     def create_user_from_legacy(
         dto: LegacyUserDTO,
         id_mapper: IdMappingPort,
@@ -152,15 +158,18 @@ class EntityFactory:
         created_at = dto.data_criacao or now
         updated_at = dto.data_atualizacao or created_at
 
+        role = UserRole.from_legacy(dto.tipo_usuario)
+
         return UserEntity(
             id=user_id,
             name=EntityFactory._to_pascal_case(dto.nome) or "Usuário Sem Nome",
             email=Email.create(dto.email),
             password=dto.senha or "SENHA_NAO_DEFINIDA",
-            role=UserRole.from_legacy(dto.tipo_usuario),
+            role=role,
             status=UserStatus.from_legacy(dto.status),
             created_at=created_at,
             updated_at=updated_at,
+            actived_at=EntityFactory._admin_actived_at(role, now),
         )
 
     @staticmethod
@@ -189,6 +198,7 @@ class EntityFactory:
             status=UserStatus.from_legacy(dto.status),
             created_at=created_at,
             updated_at=updated_at,
+            actived_at=EntityFactory._admin_actived_at(role, now),
         )
 
     @classmethod

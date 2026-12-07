@@ -35,6 +35,7 @@ def test_user_factory_normal_and_recruiter():
     assert user_entity.name == "João Aluno"
     assert user_entity.role == UserRole.STUDENT
     assert user_entity.status == UserStatus.ACTIVE
+    assert user_entity.actived_at is None
 
     # Usuário Recrutador legado -> Deve ser ignorado quando omit_recruiters=True
     recruiter_dto = LegacyUserDTO(
@@ -63,6 +64,34 @@ def test_admin_factory():
     assert admin_entity.name == "Admin Ntic"
     assert admin_entity.role == UserRole.SUPER_ADMIN
     assert admin_entity.is_admin is True
+
+
+def test_admin_users_get_actived_at_set_to_migration_time():
+    id_mapper = InMemoryIdMapper()
+    before = datetime.now()
+
+    admin_from_table = EntityFactory.create_user_from_admin(
+        LegacyAdminDTO(id=11, login="admin_x", senha="s", email="admin.x@se.senac.br", tipo_admin="ADMIN"),
+        id_mapper,
+    )
+    super_from_table = EntityFactory.create_user_from_admin(
+        LegacyAdminDTO(id=12, login="super_x", senha="s", email="super.x@se.senac.br", tipo_admin="SUPER_ADMIN"),
+        id_mapper,
+    )
+    admin_from_usuario = EntityFactory.create_user_from_legacy(
+        LegacyUserDTO(id=13, nome="Adm", email="adm@se.senac.br", senha="s", tipo_usuario="ADMIN", status=1),
+        id_mapper,
+    )
+    company_user = EntityFactory.create_user_from_legacy(
+        LegacyUserDTO(id=14, nome="Emp", email="emp@empresa.com", senha="s", tipo_usuario="COMPANY", status=1),
+        id_mapper,
+    )
+    after = datetime.now()
+
+    for entity in (admin_from_table, super_from_table, admin_from_usuario):
+        assert entity.actived_at is not None
+        assert before <= entity.actived_at <= after
+    assert company_user.actived_at is None
 
 
 def test_legacy_admin_log_maps_to_backend_activity_contract():
