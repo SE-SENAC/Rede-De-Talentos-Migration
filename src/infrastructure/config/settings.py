@@ -124,7 +124,7 @@ class MigrationSettings:
             target_db = DatabaseSettings(
                 driver=os.getenv("TARGET_DB_DRIVER", "ODBC Driver 18 for SQL Server"),
                 server=os.getenv("TARGET_DB_SERVER", "127.0.0.1"),
-                port=int(os.getenv("TARGET_DB_PORT", "1440")),
+                port=int(os.getenv("TARGET_DB_PORT", "14330")),
                 name=os.getenv("TARGET_DB_NAME", "RedeDeTalentos_DEV"),
                 user=os.getenv("TARGET_DB_USER", "sa"),
                 password=os.getenv("TARGET_DB_PASSWORD", "SenacDRSE@2026"),

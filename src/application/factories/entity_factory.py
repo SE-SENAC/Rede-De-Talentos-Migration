@@ -50,6 +50,11 @@ JOB_DESCRIPTION_MAX_CHARS = 1000
 
 
 class EntityFactory:
+    """
+    Fábrica responsável por orquestrar a conversão entre DTOs legados
+    e as Entidades puras do Domínio, aplicando higienização, defaults
+    e regras de transição de schema (ex: eliminação de Recruiter).
+    """
 
     @staticmethod
     def _to_pascal_case(value: str | None) -> str | None:
@@ -104,11 +109,14 @@ class EntityFactory:
     def _log_text(value: str | None, fallback: str, max_length: int = 1000) -> str:
         text = (value or "").strip() or fallback
         return text[:max_length]
-    """
-    Fábrica responsável por orquestrar a conversão entre DTOs legados
-    e as Entidades puras do Domínio, aplicando higienização, defaults
-    e regras de transição de schema (ex: eliminação de Recruiter).
-    """
+
+    @staticmethod
+    def _parse_bool(value: Any, default: bool = False) -> bool:
+        """
+        Converte com seguranca valores legados (bool, int, str como 'SIM'/'NAO', '1'/'0', 'true'/'false') para booleano puro.
+        Delega a parse_legacy_bool para haver uma única regra de leitura de flags do legado.
+        """
+        return bool(parse_legacy_bool(value, default=default))
 
     @staticmethod
     def _truncate_to_bytes(text: str | None, max_bytes: int) -> str | None:
@@ -230,8 +238,8 @@ class EntityFactory:
         contact = ContactEntity(
             id=contact_id,
             email=Email.create(contact_email),
-            show_email=bool(dto.mostrar_email_contato if dto.mostrar_email_contato is not None else True),
-            show_phone=bool(dto.mostrar_telefone_contato if dto.mostrar_telefone_contato is not None else True),
+            show_email=cls._parse_bool(dto.mostrar_email_contato, default=True),
+            show_phone=cls._parse_bool(dto.mostrar_telefone_contato, default=True),
         )
 
         # 3. Phone
@@ -256,7 +264,7 @@ class EntityFactory:
             cnpj=CNPJ.create(dto.cnpj),
             legal_name=legal_name[:150],
             description=description[:500],
-            is_senac_partner=bool(dto.parceira_senac or False),
+            is_senac_partner=cls._parse_bool(dto.parceira_senac, default=False),
             approval_status=ApprovalStatus.from_legacy(dto.status_aprovacao),
             address_id=address_id,
             contact_id=contact_id,
@@ -293,7 +301,7 @@ class EntityFactory:
 
         # Students.PCD é texto ("SIM"/"NÃO"); PCD sem tipo informado vira OTHER, para não
         # gravar a combinação incoerente pcd=1 com type_pcd=NON.
-        is_pcd = bool(parse_legacy_bool(dto.pcd, default=False))
+        is_pcd = cls._parse_bool(dto.pcd, default=False)
         type_pcd = StudentTypePCD.from_legacy(dto.tipo_pcd) if is_pcd else StudentTypePCD.NON
         if is_pcd and type_pcd == StudentTypePCD.NON:
             type_pcd = StudentTypePCD.OTHER
@@ -398,16 +406,16 @@ class EntityFactory:
             segment=cls._truncate_to_bytes(dto.segmento, 255) if dto.segmento else None,
             work_mode=JobWorkMode.from_legacy(dto.modalidade),
             type=JobType.from_legacy(dto.tipo),
-            pcd=bool(parse_legacy_bool(dto.pcd, default=False)),
+            pcd=cls._parse_bool(dto.pcd, default=False),
             minimum_education=JobEducation.from_legacy(dto.escolaridade_minima),
             minimum_age=dto.idade_minima,
             status=job_status,
             salary=float(dto.salario) if dto.salario is not None else None,
             maximum_salary=float(dto.salario_maximo) if dto.salario_maximo is not None else None,
             number_of_openings=dto.quantidade_vagas or 1,
-            show_contact_email=bool(dto.mostrar_email_contato if dto.mostrar_email_contato is not None else True),
-            show_contact_phone=bool(dto.mostrar_telefone_contato if dto.mostrar_telefone_contato is not None else True),
-            show_salary=bool(dto.mostrar_salario if dto.mostrar_salario is not None else True),
+            show_contact_email=cls._parse_bool(dto.mostrar_email_contato, default=True),
+            show_contact_phone=cls._parse_bool(dto.mostrar_telefone_contato, default=True),
+            show_salary=cls._parse_bool(dto.mostrar_salario, default=True),
             benefits=cls._truncate_to_bytes(dto.beneficios, 1000) if dto.beneficios else None,
             closing_date=dto.data_encerramento,
             published_at=published_at,
@@ -437,7 +445,7 @@ class EntityFactory:
             descricao=dto.descricao,
             data_inicio=dto.data_inicio,
             data_fim=dto.data_fim,
-            atual=bool(dto.atual or False),
+            atual=cls._parse_bool(dto.atual, default=False),
             criado_em=dto.data_criacao or now,
             atualizado_em=dto.data_atualizacao or now,
         )
@@ -493,7 +501,7 @@ class EntityFactory:
             descricao=dto.descricao,
             data_inicio=dto.data_inicio,
             data_fim=dto.data_fim,
-            em_andamento=bool(dto.atual or False),
+            em_andamento=cls._parse_bool(dto.atual, default=False),
             criado_em=dto.data_criacao or now,
             atualizado_em=dto.data_atualizacao or now,
             categoria=cls._qualification_category(dto.instituicao),
