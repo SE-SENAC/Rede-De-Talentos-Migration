@@ -208,7 +208,14 @@ class EntityFactory:
 
         # 2. Contact
         contact_id = UUIDFactory.create_deterministic("contact", dto.id)
-        contact_email = dto.email_contato or f"contato_{company_id}@empresa.local"
+        # Sem e-mail de contato no legado: usa o e-mail de login da empresa (registrado na etapa
+        # de usuários) em vez de um endereço fictício que apareceria publicamente.
+        owner_email = id_mapper.get_mapping("user_email", dto.usuario_id)
+        contact_email = (
+            (dto.email_contato.strip() if dto.email_contato and dto.email_contato.strip() else None)
+            or owner_email
+            or f"contato_{company_id}@empresa.local"
+        )
         contact = ContactEntity(
             id=contact_id,
             email=Email.create(contact_email),

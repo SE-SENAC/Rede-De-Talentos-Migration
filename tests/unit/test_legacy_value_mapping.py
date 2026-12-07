@@ -184,6 +184,32 @@ def test_qualification_without_institution_is_not_senac():
     assert qualification.categoria == "FORMACAO"
 
 
+def _company(email_contato):
+    return LegacyCompanyDTO(
+        id=20, nome_fantasia="Loja", razao_social="Loja Ltda", cnpj="12.345.678/0001-99",
+        telefone="79988776655", logradouro="Rua A", numero="1", complemento=None, bairro="Centro",
+        cidade="Aracaju", estado="SE", cep="49000-000", parceira_senac=False, logo_url=None,
+        website_url=None, usuario_id=5, descricao=None, status_aprovacao="aprovada",
+        data_criacao=None, data_atualizacao=None, email_contato=email_contato,
+        mostrar_email_contato=True, mostrar_telefone_contato=True,
+    )
+
+
+def test_company_without_contact_email_uses_login_email():
+    mapper = InMemoryIdMapper()
+    mapper.set_mapping("user_email", 5, "rh@loja.com.br")
+    _, contact, _, company = EntityFactory.create_company_bundle(_company(None), mapper)
+    assert str(contact.email) == "rh@loja.com.br"
+    assert company.approval_status == ApprovalStatus.APPROVED
+
+
+def test_company_contact_email_from_legacy_has_priority():
+    mapper = InMemoryIdMapper()
+    mapper.set_mapping("user_email", 5, "rh@loja.com.br")
+    _, contact, _, _ = EntityFactory.create_company_bundle(_company("contato@loja.com.br"), mapper)
+    assert str(contact.email) == "contato@loja.com.br"
+
+
 @pytest.mark.parametrize("institution, expected", [
     ("Senac", "QUALIFICACAO"),
     ("Senac Sergipe", "QUALIFICACAO"),
