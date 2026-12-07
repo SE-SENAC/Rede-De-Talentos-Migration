@@ -43,6 +43,11 @@ from src.domain.value_objects.email import Email
 from src.domain.value_objects.phone_number import PhoneNumber
 from src.domain.legacy_parsing import parse_legacy_bool
 
+# Limite da descrição da vaga: o backend vai aumentar job.description para 1000
+# (o legado limita Vaga.Descricao a 1000 caracteres). Corta por caracteres, não por bytes
+# UTF-8: com a collation padrão (Latin1) o VARCHAR guarda 1 byte por caractere acentuado.
+JOB_DESCRIPTION_MAX_CHARS = 1000
+
 
 class EntityFactory:
 
@@ -349,14 +354,14 @@ class EntityFactory:
                 raw_title = raw_title.ljust(4, ".")
         title = cls._truncate_to_bytes(raw_title, 255)
 
-        # Description normalization: >= 10 chars, <= 500 bytes
+        # Description normalization: >= 10 chars, <= JOB_DESCRIPTION_MAX_CHARS
         raw_desc = (dto.descricao or "").strip()
         if len(raw_desc) < 10:
             if raw_desc:
                 raw_desc = f"Nesta vaga vai ser realizado atividades de: {raw_desc}".strip()
             else:
                 raw_desc = f"Nesta vaga vai ser realizado atividades de: {raw_title}".strip()
-        description = cls._truncate_to_bytes(raw_desc, 500)
+        description = raw_desc[:JOB_DESCRIPTION_MAX_CHARS]
 
         return JobEntity(
             id=job_id,

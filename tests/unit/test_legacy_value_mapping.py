@@ -7,7 +7,7 @@ from datetime import datetime
 import pytest
 
 from src.application.dtos.legacy_dtos import LegacyCompanyDTO, LegacyStudentDTO, LegacyVagaDTO, LegacyQualificationDTO
-from src.application.factories.entity_factory import EntityFactory
+from src.application.factories.entity_factory import EntityFactory, JOB_DESCRIPTION_MAX_CHARS
 from src.application.factories.uuid_factory import UUIDFactory
 from src.domain.enums.application_enums import ApplicationStatus
 from src.domain.enums.approval_status import ApprovalStatus
@@ -160,3 +160,13 @@ def test_job_pcd_text_flag(pcd, expected):
 def test_reproved_job_is_not_published():
     job = EntityFactory.create_job_from_legacy(_vaga(status="reprovada"), _mapper_with_company())
     assert job.status == JobStatus.REPROVED
+
+
+def test_job_description_keeps_up_to_1000_chars():
+    # 1000 caracteres acentuados (> 1000 bytes em UTF-8) cabem inteiros; o excedente é cortado.
+    long_description = "ã" * 1000
+    job = EntityFactory.create_job_from_legacy(_vaga(descricao=long_description), _mapper_with_company())
+    assert JOB_DESCRIPTION_MAX_CHARS == 1000
+    assert job.description == long_description
+    longer = EntityFactory.create_job_from_legacy(_vaga(descricao="b" * 1200), _mapper_with_company())
+    assert len(longer.description) == 1000
