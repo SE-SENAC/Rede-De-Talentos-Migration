@@ -1,4 +1,8 @@
+import re
 from enum import Enum
+
+from src.domain.enums.education_parser import parse_legacy_education
+from src.domain.legacy_parsing import normalize_legacy_text
 
 
 class StudentTypePCD(str, Enum):
@@ -14,29 +18,53 @@ class StudentTypePCD(str, Enum):
     OTHER = "OTHER"
 
     @classmethod
-    def from_legacy(cls, val: any) -> "StudentTypePCD":
-        if not val:
+    def _classify(cls, text: str) -> "StudentTypePCD":
+        """Classifica um único tipo de deficiência já normalizado."""
+        words = set(text.split())
+
+        def has(*terms: str) -> bool:
+            return any((term in words) if " " not in term else (term in text) for term in terms)
+
+        if not text:
             return cls.NON
-        cleaned = str(val).strip().upper()
-        if "VISUAL" in cleaned:
-            return cls.VISUAL
-        if "AUDITIV" in cleaned or "AUDITVE" in cleaned:
-            return cls.AUDITVE
-        if "FISIC" in cleaned or "FÍSIC" in cleaned or "PHYSICAL" in cleaned:
-            return cls.PHYSICAL
-        if "INTELECTUAL" in cleaned or "INTELLECTUAL" in cleaned:
-            return cls.INTELLECTUAL
-        if "MENTAL" in cleaned:
-            return cls.MENTAL
-        if "MULTIP" in cleaned or "MÚLTIP" in cleaned:
-            return cls.MULTIPLE
-        if "SURD" in cleaned or "DEAF" in cleaned:
-            return cls.DEAFNESS
-        if "AUTIS" in cleaned or "TEA" in cleaned:
+        if has("AUTISMO", "AUTISTA", "TEA", "ESPECTRO AUTISTA", "AUTISM", "AUTISM_ESPECTRUM_DISORDER"):
             return cls.AUTISM_ESPECTRUM_DISORDER
-        if "NAO" in cleaned or "NÃO" in cleaned or "NENHUM" in cleaned:
+        if has("MULTIPLA", "MULTIPLAS", "MULTIPLE"):
+            return cls.MULTIPLE
+        if has("VISUAL", "VISAO", "CEGUEIRA", "CEGO", "CEGA", "MONOCULAR"):
+            return cls.VISUAL
+        if has("SURDEZ", "SURDO", "SURDA", "DEAFNESS", "DEAF"):
+            return cls.DEAFNESS
+        if has("AUDITIVA", "AUDITIVO", "AUDICAO", "AUDITVE"):
+            return cls.AUDITVE
+        if has("MOTORA", "MOTOR", "FISICA", "FISICO", "LOCOMOCAO", "CADEIRANTE", "PHYSICAL"):
+            return cls.PHYSICAL
+        if has("INTELECTUAL", "INTELLECTUAL", "COGNITIVA"):
+            return cls.INTELLECTUAL
+        if has("MENTAL", "PSICOSSOCIAL"):
+            return cls.MENTAL
+        if has("NAO", "NENHUMA", "NENHUM", "NON"):
             return cls.NON
         return cls.OTHER
+
+    @classmethod
+    def from_legacy(cls, val: any) -> "StudentTypePCD":
+        """
+        Legado guarda texto livre e às vezes mais de um tipo separado por vírgula
+        (ex.: "Motora, Intelectual" -> MULTIPLE; "Visão monocular, Visual" -> VISUAL).
+        """
+        if val is None or not str(val).strip():
+            return cls.NON
+        parts = [normalize_legacy_text(part) for part in re.split(r"[,;/]", str(val))]
+        types = {cls._classify(part) for part in parts if part}
+        specific = types - {cls.NON, cls.OTHER}
+        if len(specific) > 1:
+            return cls.MULTIPLE
+        if specific:
+            return specific.pop()
+        if cls.OTHER in types:
+            return cls.OTHER
+        return cls.NON
 
 
 class StudentEducation(str, Enum):
@@ -69,46 +97,4 @@ class StudentEducation(str, Enum):
 
     @classmethod
     def from_legacy(cls, education: any) -> "StudentEducation":
-        if not education:
-            return cls.NAO_INFORMADO
-        cleaned = str(education).strip().upper().replace(" ", "_")
-        mapping = {
-            "FUNDAMENTAL_INCOMPLETO": cls.FUNDAMENTAL_INCOMPLETO,
-            "FUNDAMENTAL_COMPLETO": cls.FUNDAMENTAL_COMPLETO,
-            "MEDIO_INCOMPLETO": cls.MEDIO_INCOMPLETO,
-            "MÉDIO_INCOMPLETO": cls.MEDIO_INCOMPLETO,
-            "MEDIO_COMPLETO": cls.MEDIO_COMPLETO,
-            "MÉDIO_COMPLETO": cls.MEDIO_COMPLETO,
-            "TECNICO_INCOMPLETO": cls.TECNICO_INCOMPLETO,
-            "TÉCNICO_INCOMPLETO": cls.TECNICO_INCOMPLETO,
-            "TECNICO_COMPLETO": cls.TECNICO_COMPLETO,
-            "TÉCNICO_COMPLETO": cls.TECNICO_COMPLETO,
-            "SUPERIOR_INCOMPLETO": cls.SUPERIOR_INCOMPLETO,
-            "SUPERIOR_COMPLETO": cls.SUPERIOR_COMPLETO,
-            "POS_GRADUACAO": cls.POS_GRADUACAO,
-            "PÓS_GRADUAÇÃO": cls.POS_GRADUACAO,
-            "MESTRADO": cls.MESTRADO,
-            "DOUTORADO": cls.DOUTORADO,
-            "NAO_INFORMADO": cls.NAO_INFORMADO,
-            "NÃO_INFORMADO": cls.NAO_INFORMADO,
-            "INCOMPLETE_BASIC_EDUCATION": cls.FUNDAMENTAL_INCOMPLETO,
-            "COMPLETE_BASIC_EDUCATION": cls.FUNDAMENTAL_COMPLETO,
-            "INCOMPLETE_HIGH_SCHOOL": cls.MEDIO_INCOMPLETO,
-            "COMPLETE_HIGH_SCHOOL": cls.MEDIO_COMPLETO,
-            "INCOMPLETE_TECHNICAL_EDUCATION": cls.TECNICO_INCOMPLETO,
-            "COMPLETE_TECHNICAL_EDUCATION": cls.TECNICO_COMPLETO,
-            "INCOMPLETE_HIGHER_EDUCATION": cls.SUPERIOR_INCOMPLETO,
-            "COMPLETE_HIGHER_EDUCATION": cls.SUPERIOR_COMPLETO,
-            "POSTGRADUATE_DEGREE": cls.POS_GRADUACAO,
-            "MASTER_DEGREE": cls.MESTRADO,
-            "DOCTORATE_DEGREE": cls.DOUTORADO,
-            "UNKNOWN": cls.NAO_INFORMADO,
-        }
-        for k, v in mapping.items():
-            if k in cleaned:
-                return v
-        try:
-            return cls(cleaned)
-        except ValueError:
-            return cls.NAO_INFORMADO
-
+        return cls(parse_legacy_education(education))

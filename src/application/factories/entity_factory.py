@@ -41,6 +41,7 @@ from src.domain.value_objects.cpf import CPF
 from src.domain.value_objects.cnpj import CNPJ
 from src.domain.value_objects.email import Email
 from src.domain.value_objects.phone_number import PhoneNumber
+from src.domain.legacy_parsing import parse_legacy_bool
 
 
 class EntityFactory:
@@ -258,17 +259,24 @@ class EntityFactory:
         now = datetime.now()
         siga_id = dto.aluno_id_sig or f"SIG-{student_id.hex[:8].upper()}"
 
+        # Students.PCD é texto ("SIM"/"NÃO"); PCD sem tipo informado vira OTHER, para não
+        # gravar a combinação incoerente pcd=1 com type_pcd=NON.
+        is_pcd = bool(parse_legacy_bool(dto.pcd, default=False))
+        type_pcd = StudentTypePCD.from_legacy(dto.tipo_pcd) if is_pcd else StudentTypePCD.NON
+        if is_pcd and type_pcd == StudentTypePCD.NON:
+            type_pcd = StudentTypePCD.OTHER
+
         student = StudentEntity(
             id=student_id,
             user_id=user_id,
             cpf=CPF.create(dto.cpf),
-            pcd=bool(dto.pcd or False),
+            pcd=is_pcd,
             student_id_siga=str(siga_id)[:50],
             created_at=dto.data_criacao or now,
             updated_at=dto.data_atualizacao or now,
             contact_id=None,
             avatar_url=avatar_url or None,
-            type_pcd=StudentTypePCD.from_legacy(dto.tipo_pcd) if dto.pcd else StudentTypePCD.NON,
+            type_pcd=type_pcd,
             education=StudentEducation.from_legacy(dto.escolaridade),
             linkedin_url=dto.linkedin_url[:255] if dto.linkedin_url else None,
             portfolio=dto.portfolio[:255] if dto.portfolio else None,
@@ -358,7 +366,7 @@ class EntityFactory:
             segment=cls._truncate_to_bytes(dto.segmento, 255) if dto.segmento else None,
             work_mode=JobWorkMode.from_legacy(dto.modalidade),
             type=JobType.from_legacy(dto.tipo),
-            pcd=bool(dto.pcd or False),
+            pcd=bool(parse_legacy_bool(dto.pcd, default=False)),
             minimum_education=JobEducation.from_legacy(dto.escolaridade_minima),
             minimum_age=dto.idade_minima,
             status=job_status,

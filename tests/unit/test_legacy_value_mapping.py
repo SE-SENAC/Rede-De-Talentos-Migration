@@ -1,0 +1,149 @@
+"""
+Mapeamento dos valores reais do banco legado (levantados em 2026-12-07 por SELECT DISTINCT).
+Se o legado ganhar valores novos, inclua-os aqui.
+"""
+from datetime import datetime
+
+import pytest
+
+from src.application.dtos.legacy_dtos import LegacyCompanyDTO, LegacyStudentDTO, LegacyVagaDTO, LegacyQualificationDTO
+from src.application.factories.entity_factory import EntityFactory
+from src.application.factories.uuid_factory import UUIDFactory
+from src.domain.enums.approval_status import ApprovalStatus
+from src.domain.enums.job_enums import JobEducation, JobStatus
+from src.domain.enums.student_enums import StudentEducation, StudentTypePCD
+from src.domain.legacy_parsing import parse_legacy_bool
+from src.infrastructure.id_mapping.in_memory_id_mapper import InMemoryIdMapper
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("SIM", True), ("NÃO", False), ("Não", False), ("nao", False), (None, None),
+    (True, True), (False, False), (1, True), (0, False), ("", False), ("talvez", None),
+])
+def test_parse_legacy_bool(value, expected):
+    assert parse_legacy_bool(value) is expected
+
+
+@pytest.mark.parametrize("legacy, expected", [
+    ("aprovada", JobStatus.OPEN),
+    ("finalizada", JobStatus.CLOSED),
+    ("reprovada", JobStatus.REPROVED),
+    ("Rejeitada", JobStatus.REPROVED),
+    ("status_desconhecido", JobStatus.UNDER_REVIEW),
+])
+def test_job_status_from_legacy(legacy, expected):
+    assert JobStatus.from_legacy(legacy) == expected
+
+
+@pytest.mark.parametrize("legacy, expected", [
+    ("aprovada", ApprovalStatus.APPROVED),
+    ("reprovada", ApprovalStatus.REPROVED),
+    ("Recusada", ApprovalStatus.REPROVED),
+    (None, ApprovalStatus.UNDER_REVIEW),
+])
+def test_company_approval_status_from_legacy(legacy, expected):
+    assert ApprovalStatus.from_legacy(legacy) == expected
+
+
+EDUCATION_CASES = [
+    ("Ensino Fundamental Incompleto", "FUNDAMENTAL_INCOMPLETO"),
+    ("Ensino Fundamental Cursando", "FUNDAMENTAL_INCOMPLETO"),
+    ("Ensino Fundamental Completo", "FUNDAMENTAL_COMPLETO"),
+    ("Ensino Médio Incompleto", "MEDIO_INCOMPLETO"),
+    ("Ensino Médio Cursando", "MEDIO_INCOMPLETO"),
+    ("Ensino Médio Completo", "MEDIO_COMPLETO"),
+    ("Técnico de Nível Médio Incompleto", "TECNICO_INCOMPLETO"),
+    ("Técnico de  Nível Médio Completo", "TECNICO_COMPLETO"),
+    ("Graduação Incompleto", "SUPERIOR_INCOMPLETO"),
+    ("Graduação Cursando", "SUPERIOR_INCOMPLETO"),
+    ("Graduação Completo", "SUPERIOR_COMPLETO"),
+    ("Especialização Cursando", "SUPERIOR_COMPLETO"),
+    ("Especialização Completo", "POS_GRADUACAO"),
+    ("Especialização Técnica Cursando", "TECNICO_COMPLETO"),
+    ("Mestrado Cursando", "SUPERIOR_COMPLETO"),
+    ("Doutorado Cursando", "MESTRADO"),
+    ("Doutorado Completo", "DOUTORADO"),
+    ("Pós-Graduação", "POS_GRADUACAO"),
+    (None, "NAO_INFORMADO"),
+    ("", "NAO_INFORMADO"),
+    # valores canônicos e aliases antigos continuam válidos
+    ("MEDIO_COMPLETO", "MEDIO_COMPLETO"),
+    ("MÉDIO_COMPLETO", "MEDIO_COMPLETO"),
+    ("ENSINO_SUPERIOR_COMPLETO", "SUPERIOR_COMPLETO"),
+    ("COMPLETE_HIGH_SCHOOL", "MEDIO_COMPLETO"),
+    ("POS_GRADUACAO", "POS_GRADUACAO"),
+]
+
+
+@pytest.mark.parametrize("legacy, expected", EDUCATION_CASES)
+def test_education_from_legacy_for_student_and_job(legacy, expected):
+    assert StudentEducation.from_legacy(legacy).value == expected
+    assert JobEducation.from_legacy(legacy).value == expected
+
+
+@pytest.mark.parametrize("legacy, expected", [
+    ("Transtorno do Espectro Autista", StudentTypePCD.AUTISM_ESPECTRUM_DISORDER),
+    ("Motora", StudentTypePCD.PHYSICAL),
+    ("Intelectual", StudentTypePCD.INTELLECTUAL),
+    ("Visual", StudentTypePCD.VISUAL),
+    ("Auditiva", StudentTypePCD.AUDITVE),
+    ("Baixa visão", StudentTypePCD.VISUAL),
+    ("Mental", StudentTypePCD.MENTAL),
+    ("Motora, Intelectual", StudentTypePCD.MULTIPLE),
+    ("Neurodivergentes TDAH (Transtorno de Déficit de Atenção e Hiperatividade)", StudentTypePCD.OTHER),
+    ("Visão monocular, Visual", StudentTypePCD.VISUAL),
+    (None, StudentTypePCD.NON),
+])
+def test_type_pcd_from_legacy(legacy, expected):
+    assert StudentTypePCD.from_legacy(legacy) == expected
+
+
+def _student(pcd, tipo_pcd):
+    return LegacyStudentDTO(
+        id=1, nome="Aluno", cpf="123.456.789-01", usuario_id=1, pcd=pcd, tipo_pcd=tipo_pcd,
+        escolaridade="Ensino Médio Cursando", aluno_id_sig=123, data_criacao=None,
+        data_atualizacao=None, linkedin_url=None, portfolio=None,
+    )
+
+
+@pytest.mark.parametrize("pcd, tipo, expected_pcd, expected_type", [
+    ("NÃO", None, False, StudentTypePCD.NON),
+    ("SIM", "Motora", True, StudentTypePCD.PHYSICAL),
+    ("SIM", None, True, StudentTypePCD.OTHER),
+    ("NÃO", "Visual", False, StudentTypePCD.NON),
+])
+def test_student_pcd_text_flag(pcd, tipo, expected_pcd, expected_type):
+    _, student = EntityFactory.create_student_bundle(_student(pcd, tipo), InMemoryIdMapper())
+    assert student.pcd is expected_pcd
+    assert student.type_pcd == expected_type
+    assert student.education == StudentEducation.MEDIO_INCOMPLETO
+
+
+def _vaga(pcd="NÃO", status="aprovada", descricao="Descrição da vaga legada"):
+    return LegacyVagaDTO(
+        id=7, empresa_id=99, titulo="Auxiliar Administrativo", descricao=descricao,
+        data_publicacao=datetime(2026, 11, 1), data_atualizacao=None, data_encerramento=None,
+        segmento=None, modalidade="presencial", tipo="clt", pcd=pcd,
+        escolaridade_minima="Graduação Incompleto", idade_minima=None, status=status,
+        salario=None, salario_maximo=None, beneficios=None, recrutador_id=None,
+        mostrar_email_contato=True, mostrar_salario=True, mostrar_telefone_contato=True,
+        quantidade_vagas=1,
+    )
+
+
+def _mapper_with_company():
+    mapper = InMemoryIdMapper()
+    mapper.set_mapping("company", 99, UUIDFactory.create_deterministic("company", 99))
+    return mapper
+
+
+@pytest.mark.parametrize("pcd, expected", [("NÃO", False), ("SIM", True)])
+def test_job_pcd_text_flag(pcd, expected):
+    job = EntityFactory.create_job_from_legacy(_vaga(pcd=pcd), _mapper_with_company())
+    assert job.pcd is expected
+    assert job.minimum_education == JobEducation.SUPERIOR_INCOMPLETO
+
+
+def test_reproved_job_is_not_published():
+    job = EntityFactory.create_job_from_legacy(_vaga(status="reprovada"), _mapper_with_company())
+    assert job.status == JobStatus.REPROVED
